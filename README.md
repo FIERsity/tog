@@ -4,7 +4,7 @@
 
 # Tog
 
-macOS 菜单栏查词和翻译工具。选中文字，按 **⌃A** 查看，再按一次收起。普通划词不会弹出图标，也不会发起查询。
+macOS 菜单栏查词和翻译工具。选中文字，按 **⌃A** 查看，再按一次收起。普通划词不会弹出图标，也不会发起查询。可选用有道、[Google 翻译](https://cloud.google.com/translate) 或 Magpie AI。
 
 <p align="center">
   <img src="docs/translation.png" width="522" alt="Tog 用 macOS 原生浮窗展示中文译文和英文原文">
@@ -15,12 +15,12 @@ macOS 菜单栏查词和翻译工具。选中文字，按 **⌃A** 查看，再�
 - **查词**　英文单词优先查询本机《牛津英汉汉英词典》，显示音标、中文释义和双语例句。未命中时，只有手动点击在线翻译才会发送这个词。可在 macOS「词典」设置中启用并下载该词典。
 - **翻译**　短语和句子默认使用有道。外语译为简体中文，中文译为英语。译文在上，原文在下。可以分别选取和朗读，点双页图标复制译文。长文分区滚动，超过 5000 个 UTF-16 单位时不会提交。
 - **收起**　再按一次快捷键、按 Esc 或点击留白。正在读取选文时再次按键也会取消查询。已发出的请求可能已由服务商接收。
-- **切换快捷键**　点击菜单栏的小狗可以改用 **⌥D**，让编辑器保留 ⌃A 跳到行首的行为。两个快捷键都支持再次按下收起。
+- **切换快捷键**　点击菜单栏的小狗 →「快捷键」可以改用 **⌥D**，让编辑器保留 ⌃A 跳到行首的行为。两个快捷键都支持再次按下收起。
 - **定位**　浮窗尽量贴近选区。只能取得文字时，在指针附近显示。只有完整可见且高度合适的单词选区会标黄。不同应用对辅助功能的支持程度不同。
 
 ## 安装
 
-需要 macOS 13 或更新版本、完整 Xcode 和 Python 3。当前为 0.2.0-alpha.4，提供源码和本机构建脚本，没有经过 Apple 公证的安装包。
+需要 macOS 13 或更新版本、完整 Xcode 和 Python 3。当前为 0.2.0-alpha.5，提供源码和本机构建脚本，没有经过 Apple 公证的安装包。
 
 ```sh
 git clone https://github.com/FIERsity/tog.git
@@ -34,15 +34,25 @@ cd tog
 
 点击小狗 →「允许辅助功能访问…」，在系统设置的「隐私与安全性」中为 **`~/Applications/Tog.app`** 开启「设备控制和数据访问」或「辅助功能」。此权限允许读取选中文字和控制其他应用，请先审核源码。按快捷键不会自动打开系统设置。读取选文失败时，Tog 会尝试使用来源应用的复制菜单。
 
-## 可选的 Magpie AI
+## 翻译引擎
 
-1. 启动本机 Magpie，确认网关在 `127.0.0.1:3425` 提供无需额外密钥的 OpenAI 兼容接口。
-2. 点击菜单栏小狗，展开「整句使用有道翻译」，在 Magpie AI 下选择服务商和支持文本对话的模型。
-3. 选中一句话并按 ⌃A。要恢复默认引擎，展开「整句使用 Magpie AI 翻译」并选择「有道翻译」。
+点击菜单栏小狗 → **翻译引擎**，勾选项是默认引擎。Google 翻译密钥和 Magpie 模型可以同时保留。配置多个引擎后，点击浮窗译文标题旁的引擎名，可以只为本次选文切换翻译。切回已有结果时复用当前浮窗中的译文。关闭浮窗后清空。
 
-打开菜单时 Tog 从本机 `/v1/models` 读取列表。选择模型后，在线翻译通过 `/v1/chat/completions` 发给网关。网关可能将选文转发至外部服务商，产生费用或留存记录。请勿在线翻译敏感内容。模型出错时可重试或手动切换，不会自动转发给另一个翻译服务。
+每次翻译仅发送给选中的服务。切换引擎会把当前选文发给新选择的服务。请求失败不会自动改用其他服务。请勿在线翻译敏感内容。
 
-Tog 保存所选模型的标识，不读取 Magpie 的密钥文件，也不保存查询历史。网关和服务商各自的日志设置独立生效。
+### Google 翻译
+
+1. 在自己的 Google Cloud 项目中启用 [Cloud Translation API](https://console.cloud.google.com/apis/library/translate.googleapis.com)，按[官方说明](https://docs.cloud.google.com/translate/docs/authentication)配置 Basic v2 API 密钥。建议限制密钥只能调用 Cloud Translation API，并按需设置用量配额。
+2. 打开「翻译引擎 → Google 翻译…」，在安全输入框中粘贴密钥，点击「保存并使用」。密钥保存在本机 macOS 钥匙串。首次翻译时才向 Google 发送请求，调用可能产生费用。
+3. 「管理 Google API 密钥…」可以替换或移除本机密钥。移除时若默认引擎为 Google 翻译，后续查询改用有道。要撤销密钥，请前往 Google Cloud 控制台。
+
+此模式下的自动译文由 [Google 翻译](https://cloud.google.com/translate) 提供。使用官方 Basic v2 文本接口，密钥放在请求头中。归属标识来自 [Google 提供的资源](https://docs.cloud.google.com/translate/attribution)。
+
+### Magpie AI
+
+启动本机 Magpie，确认网关在 `127.0.0.1:3425` 提供无需额外密钥的 OpenAI 兼容接口。打开「翻译引擎 → Magpie AI」并选择服务商和支持文本对话的模型。上次用过的模型会保留在子菜单顶部。
+
+打开 Magpie 子菜单时，Tog 从本机 `/v1/models` 读取模型列表。使用此引擎时，通过 `/v1/chat/completions` 向网关请求翻译。网关可能将选文转发至外部服务商，产生费用或留存记录。Tog 只保存模型标识和引擎选择，不读取 Magpie 密钥文件。
 
 ## 更新与回滚
 
@@ -68,6 +78,7 @@ SwiftPM 按 `Package.resolved` 构建。构建缓存独立存放在 Xcode Derive
 
 ```sh
 TOG_LIVE_TESTS=1 ./swiftpm.zsh test --filter LiveProviderTests
+TOG_GOOGLE_LIVE=1 ./swiftpm.zsh test --filter googleLive
 TOG_MAGPIE_TEST_MODEL='provider/model' ./swiftpm.zsh test --filter MagpieTests
 ```
 

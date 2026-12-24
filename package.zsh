@@ -10,7 +10,7 @@ here=${0:A:h}
 work=$(mktemp -d)
 trap '/usr/bin/python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$work"' EXIT
 app="$work/Tog.app"
-build=${TOG_BUILD_NUMBER:-8}
+build=${TOG_BUILD_NUMBER:-10}
 [[ "$build" == <1-9999> && "$build" != 0* ]] || { echo "Invalid Tog build number" >&2; exit 1; }
 "$here/swiftpm.zsh" build --product Tog
 bin=$("$here/swiftpm.zsh" build --show-bin-path)
@@ -29,6 +29,7 @@ for dependency in Alamofire AXSwift CryptoSwift KeySender Magnet Sauce SelectedT
     cp "$scratch/checkouts/$dependency/LICENSE" "Resources/Licenses/$dependency.txt"
 done
 cp "$here/Dog.png" Resources/Dog.png
+cp "$here"/Attribution/google-*.png Resources/
 for size in 16 32 128 256 512; do
     for scale in 1 2; do
         suffix=""

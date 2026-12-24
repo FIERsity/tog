@@ -72,25 +72,35 @@ final class TogApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        menu.addItem(withTitle: "Tog " + version + " (" + build + ")", action: nil, keyEquivalent: "")
         if !checkAccess() {
             menu.addItem(withTitle: String(localized: "tog.permission_hint"), action: nil, keyEquivalent: "")
             add("tog.permission", to: menu, action: #selector(requestAccess))
         }
-        add("tog.reveal", to: menu, action: #selector(revealApplication))
-        menu.addItem(.separator())
         let query = add("tog.query", to: menu, action: #selector(querySelection))
         if hotKey != nil {
-            query.title += alternate ? "    ⌥D" : "    ⌃A"
+            query.keyEquivalent = alternate ? "d" : "a"
+            query.keyEquivalentModifierMask = alternate ? .option : .control
         } else {
             add("tog.unavailable", to: menu, action: #selector(registerShortcut))
         }
         translationMenu.append(to: menu)
-        menu.addItem(.separator())
+        let shortcut = menu.addItem(withTitle: String(localized: "tog.shortcut"), action: nil, keyEquivalent: "")
+        let keys = NSMenu()
+        shortcut.submenu = keys
+        for (index, label) in ["⌃A", "⌥D"].enumerated() {
+            let row = keys.addItem(withTitle: label, action: #selector(chooseShortcut(_:)), keyEquivalent: "")
+            row.target = self
+            row.tag = index
+            row.state = alternate == (index == 1) ? .on : .off
+        }
         add("tog.speech", to: menu, action: #selector(toggleSpeech)).state =
             TogPreferences.autoPlayAudio ? .on : .off
-        add("tog.alternate", to: menu, action: #selector(toggleShortcut)).state = alternate ? .on : .off
         menu.addItem(.separator())
+        let about = menu.addItem(withTitle: String(localized: "tog.about"), action: nil, keyEquivalent: "")
+        let info = NSMenu()
+        about.submenu = info
+        info.addItem(withTitle: "Tog " + version + " (" + build + ")", action: nil, keyEquivalent: "")
+        add("tog.reveal", to: info, action: #selector(revealApplication))
         menu.addItem(
             withTitle: String(localized: "tog.quit"),
             action: #selector(NSApplication.terminate(_:)),
@@ -137,8 +147,8 @@ final class TogApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc
-    private func toggleShortcut() {
-        alternate.toggle()
+    private func chooseShortcut(_ sender: NSMenuItem) {
+        alternate = sender.tag == 1
         UserDefaults.standard.set(alternate, forKey: "tog.alternate")
         registerShortcut()
     }
@@ -240,7 +250,7 @@ final class TogApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             guard !Task.isCancelled,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == source else { return }
-            lookup.showSelection(text, at: pointer, bounds: bounds, translator: translationMenu.translator)
+            lookup.showSelection(text, at: pointer, bounds: bounds, preferences: translationMenu.preferences)
         }
     }
 }

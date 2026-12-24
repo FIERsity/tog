@@ -63,19 +63,8 @@ struct MagpieTranslator: TranslationProvider {
         configuration.connectionProxyDictionary = [:]
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
-        let (data, response) = try await session.data(for: request, delegate: LocalOnly())
+        let (data, response) = try await session.data(for: request, delegate: NoRedirect())
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(Result.self, from: data)
-    }
-
-    /// Never relay selected text to a redirect target.
-    private final class LocalOnly: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession, task: URLSessionTask,
-            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-            completionHandler: @escaping (URLRequest?) -> Void
-        ) {
-            completionHandler(nil)
-        }
     }
 }

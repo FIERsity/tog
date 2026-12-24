@@ -79,3 +79,74 @@ struct TranslationCoordinator: Sendable {
         return .translation(text)
     }
 }
+
+/// Never relay selected text or credentials to a redirect target.
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+enum TranslationEngine: Hashable, Sendable, TranslationProvider {
+    case youdao
+    case google
+    case magpie(String)
+
+    var title: String {
+        switch self {
+        case .youdao: String(localized: "tog.standard")
+        case .google: String(localized: "tog.google")
+        case .magpie: "Magpie AI"
+        }
+    }
+
+    func translate(_ request: LookupRequest) async throws -> String {
+        switch self {
+        case .youdao: try await YoudaoTranslator().translate(request)
+        case .google: try await GoogleTranslator().translate(request)
+        case let .magpie(model): try await MagpieTranslator(model: model).translate(request)
+        }
+    }
+}
+
+/// Preserve the selected model across engine changes and migrate the alpha.4 preference.
+struct EnginePreferences {
+    let defaults: UserDefaults
+
+    var model: String? { defaults.string(forKey: "tog.magpie.model").flatMap { $0.isEmpty ? nil : $0 } }
+    var googleConfigured: Bool { defaults.bool(forKey: "tog.google.configured") }
+
+    var current: TranslationEngine {
+        switch defaults.string(forKey: "tog.engine") {
+        case "google": .google
+        case nil, "magpie": model.map(TranslationEngine.magpie) ?? .youdao
+        default: .youdao
+        }
+    }
+
+    var choices: [TranslationEngine] {
+        var result: [TranslationEngine] = [.youdao]
+        if googleConfigured || current == .google { result.append(.google) }
+        if let model { result.append(.magpie(model)) }
+        return result
+    }
+
+    func select(_ engine: TranslationEngine) {
+        switch engine {
+        case .youdao: defaults.set("youdao", forKey: "tog.engine")
+        case .google: defaults.set("google", forKey: "tog.engine")
+        case let .magpie(id):
+            defaults.set(id, forKey: "tog.magpie.model")
+            defaults.set("magpie", forKey: "tog.engine")
+        }
+    }
+
+    func setGoogleConfigured(_ configured: Bool) {
+        defaults.set(configured, forKey: "tog.google.configured")
+        if !configured, current == .google { select(.youdao) }
+    }
+}

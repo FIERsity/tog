@@ -49,11 +49,10 @@ final class SelectionLookup {
     var isPresented: Bool { translation != nil }
 
     func showSelection(
-        _ selection: String, at pointer: CGPoint, bounds: CGRect?, translator: any TranslationProvider
+        _ selection: String, at pointer: CGPoint, bounds: CGRect?, preferences: EnginePreferences
     ) {
         dismiss()
-        let coordinator = TranslationCoordinator(dictionary: dictionary, translator: translator)
-        present(LookupRequest(selection), bounds: bounds, pointer: pointer, coordinator: coordinator)
+        present(LookupRequest(selection), bounds: bounds, pointer: pointer, preferences: preferences)
     }
 
     func dismiss() {
@@ -72,7 +71,7 @@ final class SelectionLookup {
     private var speech: AVSpeechSynthesizer?
 
     private func present(
-        _ request: LookupRequest, bounds: CGRect?, pointer: CGPoint, coordinator: TranslationCoordinator
+        _ request: LookupRequest, bounds: CGRect?, pointer: CGPoint, preferences: EnginePreferences
     ) {
         let screens = NSScreen.screens
         let rect = bounds.flatMap { Self.screenRect($0, primaryTop: screens.first?.frame.maxY ?? 0) }
@@ -97,7 +96,9 @@ final class SelectionLookup {
         guard let view = panel.contentView else { return }
         let result = TogTranslation()
         translation = result
-        result.show(request, coordinator: coordinator, from: view, placement: placement) { [weak self, weak result] in
+        result.show(
+            request, dictionary: dictionary, preferences: preferences, from: view, placement: placement
+        ) { [weak self, weak result] in
             guard let self, let result, translation === result else { return }
             dismiss()
         }

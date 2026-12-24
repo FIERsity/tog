@@ -18,14 +18,16 @@ final class TogTranslation: NSObject, NSPopoverDelegate {
 
     func show(
         _ request: LookupRequest,
-        coordinator: TranslationCoordinator,
+        dictionary: OxfordDictionary,
+        preferences: EnginePreferences,
         from anchor: NSView,
         placement: SelectionLookup.Placement,
         onDismiss: @escaping () -> ()
     ) {
         self.onDismiss = onDismiss
         let content = TranslationContent(
-            request: request, coordinator: coordinator, limit: placement.limit
+            request: request, dictionary: dictionary, choices: preferences.choices,
+            limit: placement.limit, engine: preferences.current
         ) { [weak self] regions in
             self?.regions = regions
         }
@@ -138,8 +140,10 @@ private struct TranslationContent: View {
     // MARK: Internal
 
     let request: LookupRequest
-    let coordinator: TranslationCoordinator
+    let dictionary: OxfordDictionary
+    let choices: [TranslationEngine]
     let limit: CGSize
+    @State var engine: TranslationEngine
     let updateRegions: ([CGRect]) -> ()
 
     var body: some View {
@@ -166,7 +170,9 @@ private struct TranslationContent: View {
     @State private var word: TogWord?
     @State private var translation = ""
     @State private var attempt = 0
-    @State private var failed = false
+    @State private var failure: String?
+    @State private var cache: [TranslationEngine: String] = [:]
+    @Environment(\.colorScheme) private var colorScheme
     @State private var copied = false
     @State private var speech = AVSpeechSynthesizer()
 
@@ -193,11 +199,13 @@ private struct TranslationContent: View {
                 if !word.meanings.isEmpty {
                     passage(word.meanings, emphasized: true)
                 } else if attempt == 0 {
-                    Button(coordinator.translator is MagpieTranslator ? LocalizedStringKey("tog.online_magpie") : "tog.online") {
+                    Button(String(format: String(localized: "tog.online_engine"), engine.title)) {
                         attempt += 1
                     }.buttonStyle(.link).readingArea()
                 } else {
+                    enginePicker
                     onlineResult
+                    googleAttribution
                 }
                 if !word.example.isEmpty {
                     Divider()
@@ -230,10 +238,9 @@ private struct TranslationContent: View {
             passage(translation, emphasized: true)
         } else if request.tooLong {
             Text("tog.long").foregroundStyle(.secondary)
-        } else if failed {
+        } else if let failure {
             HStack {
-                Text(coordinator.translator is MagpieTranslator ? LocalizedStringKey("tog.magpie_error") : "tog.error")
-                    .foregroundStyle(.secondary)
+                Text(verbatim: failure).foregroundStyle(.secondary)
                 Button("tog.retry") { attempt += 1 }.buttonStyle(.link).readingArea()
             }
         } else {
@@ -251,17 +258,63 @@ private struct TranslationContent: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Rectangle().fill(.quaternary).frame(height: 1)
+                if isTranslation, !request.tooLong { enginePicker }
                 if !value.isEmpty {
                     actions(for: value, language: language, copyText: isTranslation ? value : "")
                 }
             }
             .frame(height: 22)
             if !value.isEmpty {
-                let available = max(100, limit.height - 114)
+                let badge: CGFloat = engine == .google ? 23 : 0
+                let available = max(100, limit.height - 114 - badge)
                 fitted(passage(value, emphasized: isTranslation), height: available * (isTranslation ? 0.58 : 0.42))
                     .padding(.leading, 10)
+                if isTranslation { googleAttribution.padding(.leading, 10) }
             } else {
                 onlineResult.padding(.leading, 10)
+            }
+        }
+    }
+
+    @ViewBuilder private var enginePicker: some View {
+        if choices.count == 1 {
+            Text(verbatim: engine.title).font(.callout).foregroundStyle(.secondary)
+        } else {
+            Menu {
+                ForEach(choices, id: \.self) { choice in
+                    Button {
+                        guard choice != engine else { return }
+                        speech.stopSpeaking(at: .immediate)
+                        engine = choice
+                        copied = false
+                        failure = nil
+                        translation = cache[choice] ?? ""
+                        attempt += 1
+                    } label: {
+                        if choice == engine {
+                            Label(choice.title, systemImage: "checkmark")
+                        } else {
+                            Text(verbatim: choice.title)
+                        }
+                    }
+                }
+            } label: {
+                Text(verbatim: engine.title).font(.callout)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "tog.once"))
+            .readingArea()
+        }
+    }
+
+    @ViewBuilder private var googleAttribution: some View {
+        if engine == .google, !translation.isEmpty {
+            let image = colorScheme == .dark ? "google-white@2x" : "google-color@2x"
+            if let url = Bundle.main.url(forResource: image, withExtension: "png"),
+               let badge = NSImage(contentsOf: url) {
+                Image(nsImage: badge).resizable().frame(width: 176, height: 16)
+                    .accessibilityLabel("Powered by Google Translate")
             }
         }
     }
@@ -335,19 +388,38 @@ private struct TranslationContent: View {
     }
 
     private func translate() async {
-        failed = false
+        failure = nil
+        let selected = engine
+        if let cached = cache[selected] {
+            translation = cached
+            return
+        }
+        let coordinator = TranslationCoordinator(dictionary: dictionary, translator: selected)
         do {
             let result = try await coordinator.query(request, onlineWord: attempt > 0)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, engine == selected else { return }
             switch result {
             case let .word(entry):
                 word = entry
                 translation = entry.meanings
             case let .translation(value):
+                cache[selected] = value
                 translation = value
             }
         } catch {
-            if !Task.isCancelled { failed = true }
+            guard !Task.isCancelled, engine == selected else { return }
+            switch error as? GoogleTranslator.Failure {
+            case .missingKey: failure = String(localized: "tog.key_missing")
+            case .access: failure = String(localized: "tog.google_access")
+            case .quota: failure = String(localized: "tog.google_quota")
+            case .keychain: failure = String(localized: "tog.keychain_error")
+            default:
+                if case .magpie = selected {
+                    failure = String(localized: "tog.magpie_error")
+                } else {
+                    failure = String(localized: "tog.error")
+                }
+            }
         }
     }
 }
