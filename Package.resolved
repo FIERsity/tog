@@ -1,0 +1,68 @@
+{
+  "pins": [
+    {
+      "identity": "alamofire",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/Alamofire/Alamofire.git",
+      "state": {
+        "revision": "bda9ed57d72988a3a2ada33d824583541f86eac6",
+        "version": "5.12.2"
+      }
+    },
+    {
+      "identity": "axswift",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/tisfeng/AXSwift.git",
+      "state": {
+        "revision": "2efa201fa18184de98674165592fd1ecb0c00a6d",
+        "version": "0.3.6"
+      }
+    },
+    {
+      "identity": "cryptoswift",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/krzyzanowskim/CryptoSwift",
+      "state": {
+        "revision": "678d442c6f7828def400a70ae15968aef67ef52d",
+        "version": "1.8.3"
+      }
+    },
+    {
+      "identity": "keysender",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/jordanbaird/KeySender",
+      "state": {
+        "revision": "99584bf1a03ab600cc44be89a2dcd98b2dbeb9de",
+        "version": "0.0.5"
+      }
+    },
+    {
+      "identity": "magnet",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/Clipy/Magnet",
+      "state": {
+        "revision": "26d672a031fd33eac94887b4e19aca0ab4761f45",
+        "version": "3.4.0"
+      }
+    },
+    {
+      "identity": "sauce",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/Clipy/Sauce",
+      "state": {
+        "revision": "8f8fabaa8509c1a653d6c2c3c87396a4c493d876",
+        "version": "2.4.0"
+      }
+    },
+    {
+      "identity": "selectedtextkit",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/tisfeng/SelectedTextKit.git",
+      "state": {
+        "revision": "5e70e14fad11b541db45f51ddd570aa79fc8d729",
+        "version": "2.6.7"
+      }
+    }
+  ],
+  "version": 2
+}

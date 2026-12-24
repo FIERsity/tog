@@ -1,0 +1,2 @@
+--swiftversion 5.9
+--rules consecutiveBlankLines,consecutiveSpaces,indent,linebreakAtEndOfFile,trailingSpace,blankLinesBetweenScopes

@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+__pycache__/
+*.profraw
+.DS_Store
+*.app/
+*.zip
+*.p12
+*.keychain*
+*.pem
+.env*
