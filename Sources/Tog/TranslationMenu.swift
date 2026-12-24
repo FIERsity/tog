@@ -22,12 +22,30 @@ final class TranslationMenu: NSObject, NSMenuDelegate {
                                         action: #selector(configureGoogle(_:)), keyEquivalent: "")
             setup.target = self
         }
-        let magpie = options.addItem(withTitle: "Magpie AI", action: nil, keyEquivalent: "")
-        if case .magpie = preferences.current { magpie.state = .on }
-        let models = NSMenu()
-        models.addItem(withTitle: String(localized: "tog.discover"), action: nil, keyEquivalent: "")
-        models.delegate = self
-        magpie.submenu = models
+        addMagpie(to: options, comparison: false)
+        let comparison = menu.addItem(withTitle: String(localized: "tog.compare"), action: nil, keyEquivalent: "")
+        let list = NSMenu()
+        list.autoenablesItems = false
+        comparison.submenu = list
+        comparison.state = preferences.compareByDefault ? .on : .off
+        let toggle = list.addItem(withTitle: String(localized: "tog.compare_default"),
+                                  action: #selector(toggleDefault), keyEquivalent: "")
+        toggle.target = self
+        toggle.state = comparison.state
+        let selected = preferences.comparison
+        toggle.isEnabled = selected.count >= 2
+        list.addItem(.separator())
+        let hint = list.addItem(withTitle: String(localized: selected.count >= 2 ? "tog.compare_hint" : "tog.compare_min"),
+                                action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        for engine in selected {
+            add(engine, to: list, title: engine.displayName(in: selected), comparison: true)
+        }
+        if !selected.isEmpty { list.addItem(.separator()) }
+        for engine in preferences.choices where !selected.contains(engine) {
+            add(engine, to: list, title: engine.displayName(in: preferences.choices), comparison: true)
+        }
+        addMagpie(to: list, comparison: true)
         if preferences.googleConfigured {
             options.addItem(.separator())
             let manage = options.addItem(withTitle: String(localized: "tog.manage_key"),
@@ -36,11 +54,35 @@ final class TranslationMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    private func add(_ engine: TranslationEngine, to menu: NSMenu, title: String? = nil) {
-        let row = menu.addItem(withTitle: title ?? engine.title, action: #selector(choose(_:)), keyEquivalent: "")
+    private weak var comparisonModels: NSMenu?
+
+    private func addMagpie(to menu: NSMenu, comparison: Bool) {
+        let item = menu.addItem(withTitle: "Magpie AI", action: nil, keyEquivalent: "")
+        if !comparison, case .magpie = preferences.current { item.state = .on }
+        let models = NSMenu()
+        if comparison { comparisonModels = models }
+        models.addItem(withTitle: String(localized: "tog.discover"), action: nil, keyEquivalent: "")
+        models.delegate = self
+        item.submenu = models
+    }
+
+    private func add(_ engine: TranslationEngine, to menu: NSMenu, title: String? = nil, comparison: Bool = false) {
+        let action = comparison ? #selector(toggleEngine(_:)) : #selector(choose(_:))
+        let row = menu.addItem(withTitle: title ?? engine.title, action: action, keyEquivalent: "")
         row.representedObject = engine
         row.target = self
-        row.state = engine == preferences.current ? .on : .off
+        let checked = comparison ? preferences.comparison.contains(engine) : engine == preferences.current
+        row.state = checked ? .on : .off
+        if case let .magpie(id) = engine { row.toolTip = id }
+    }
+
+    @objc private func toggleDefault() {
+        preferences.setCompareByDefault(!preferences.compareByDefault)
+    }
+
+    @objc private func toggleEngine(_ sender: NSMenuItem) {
+        guard let engine = sender.representedObject as? TranslationEngine else { return }
+        preferences.toggleComparison(engine)
     }
 
     @objc private func choose(_ sender: NSMenuItem) {
@@ -103,7 +145,7 @@ final class TranslationMenu: NSObject, NSMenuDelegate {
     // Only opening the Magpie submenu should contact the gateway.
     func menuWillOpen(_ menu: NSMenu) {
         menu.removeAllItems()
-        if let saved = preferences.model {
+        if menu !== comparisonModels, let saved = preferences.model {
             add(.magpie(saved), to: menu, title: saved)
             menu.addItem(.separator())
         }
@@ -129,6 +171,7 @@ final class TranslationMenu: NSObject, NSMenuDelegate {
             return
         }
         status.title = String(localized: "tog.upstream")
+        let comparison = options === comparisonModels
         let providers = Dictionary(grouping: models) { id in
             id.firstIndex(of: "/").map { String(id[..<$0]) } ?? "Magpie"
         }
@@ -138,8 +181,8 @@ final class TranslationMenu: NSObject, NSMenuDelegate {
             group.submenu = choices
             for id in providers[name] ?? [] {
                 let label = id.firstIndex(of: "/").map { String(id[id.index(after: $0)...]) } ?? id
-                add(.magpie(id), to: choices, title: label)
-                if .magpie(id) == preferences.current { group.state = .on }
+                add(.magpie(id), to: choices, title: label, comparison: comparison)
+                if choices.items.last?.state == .on { group.state = .on }
             }
         }
     }

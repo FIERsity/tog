@@ -146,6 +146,9 @@ struct EnginePreferences {
     }
 
     func setGoogleConfigured(_ configured: Bool) {
+        if !configured, defaults.stringArray(forKey: "tog.comparison.engines") != nil {
+            setComparison(comparison.filter { $0 != .google })
+        }
         defaults.set(configured, forKey: "tog.google.configured")
         if !configured, current == .google { select(.youdao) }
     }

@@ -25,9 +25,12 @@ final class TogTranslation: NSObject, NSPopoverDelegate {
         onDismiss: @escaping () -> ()
     ) {
         self.onDismiss = onDismiss
+        let session = TranslationBatch(request: request, dictionary: dictionary)
+        batch = session
         let content = TranslationContent(
-            request: request, dictionary: dictionary, choices: preferences.choices,
-            limit: placement.limit, engine: preferences.current
+            request: request, dictionary: dictionary, batch: session, choices: preferences.choices,
+            comparison: preferences.comparison, limit: placement.limit, engine: preferences.current,
+            comparing: !request.isWord && !request.tooLong && preferences.compareByDefault
         ) { [weak self] regions in
             self?.regions = regions
         }
@@ -60,6 +63,7 @@ final class TogTranslation: NSObject, NSPopoverDelegate {
 
     // MARK: Private
 
+    private var batch: TranslationBatch?
     private let popover = NSPopover()
     private var regions: [CGRect] = []
     private var monitors: [Any] = []
@@ -107,6 +111,8 @@ final class TogTranslation: NSObject, NSPopoverDelegate {
     }
 
     private func stopMonitoring() {
+        batch?.close()
+        batch = nil
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
@@ -141,15 +147,20 @@ private struct TranslationContent: View {
 
     let request: LookupRequest
     let dictionary: OxfordDictionary
+    @ObservedObject var batch: TranslationBatch
     let choices: [TranslationEngine]
+    let comparison: [TranslationEngine]
     let limit: CGSize
     @State var engine: TranslationEngine
+    @State var comparing: Bool
     let updateRegions: ([CGRect]) -> ()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if request.isWord {
                 wordContent
+            } else if comparing {
+                comparisonContent
             } else {
                 section(request.target, text: translation, isTranslation: true)
                 section(request.source, text: text, isTranslation: false)
@@ -161,19 +172,29 @@ private struct TranslationContent: View {
         .fixedSize(horizontal: false, vertical: true)
         .coordinateSpace(name: ReadingArea.space)
         .onPreferenceChange(ReadingArea.self, perform: updateRegions)
-        .task(id: attempt) { await translate() }
+        .task {
+            if request.isWord {
+                let entry = await dictionary.lookup(text)
+                if !Task.isCancelled { word = entry }
+            } else {
+                batch.show(comparing ? comparison : [engine])
+            }
+        }
         .onDisappear { speech.stopSpeaking(at: .immediate) }
     }
 
     // MARK: Private
 
     @State private var word: TogWord?
-    @State private var translation = ""
-    @State private var attempt = 0
-    @State private var failure: String?
-    @State private var cache: [TranslationEngine: String] = [:]
+    @State private var onlineWord = false
+    @State private var expanded = false
+    private var translation: String {
+        if let word, !word.meanings.isEmpty { return word.meanings }
+        return value(for: engine)
+    }
+
     @Environment(\.colorScheme) private var colorScheme
-    @State private var copied = false
+    @State private var copied: TranslationEngine?
     @State private var speech = AVSpeechSynthesizer()
 
     private var text: String { request.text }
@@ -198,14 +219,15 @@ private struct TranslationContent: View {
             let details = VStack(alignment: .leading, spacing: 13) {
                 if !word.meanings.isEmpty {
                     passage(word.meanings, emphasized: true)
-                } else if attempt == 0 {
+                } else if !onlineWord {
                     Button(String(format: String(localized: "tog.online_engine"), engine.title)) {
-                        attempt += 1
+                        onlineWord = true
+                        batch.show([engine], onlineWord: true)
                     }.buttonStyle(.link).readingArea()
                 } else {
                     enginePicker
-                    onlineResult
-                    googleAttribution
+                    resultBody(engine)
+                    googleAttribution(for: engine)
                 }
                 if !word.example.isEmpty {
                     Divider()
@@ -233,20 +255,90 @@ private struct TranslationContent: View {
         }
     }
 
-    @ViewBuilder private var onlineResult: some View {
-        if !translation.isEmpty {
-            passage(translation, emphasized: true)
-        } else if request.tooLong {
+    private func value(for item: TranslationEngine) -> String {
+        switch batch.results[item] {
+        case let .loading(value), let .finished(value): value
+        default: ""
+        }
+    }
+
+    private func failure(_ error: Error, for item: TranslationEngine) -> String {
+        switch error as? GoogleTranslator.Failure {
+        case .missingKey: return String(localized: "tog.key_missing")
+        case .access: return String(localized: "tog.google_access")
+        case .quota: return String(localized: "tog.google_quota")
+        case .keychain: return String(localized: "tog.keychain_error")
+        default:
+            if case .magpie = item { return String(localized: "tog.magpie_error") }
+            return String(localized: "tog.error")
+        }
+    }
+
+    @ViewBuilder private func resultBody(_ item: TranslationEngine) -> some View {
+        if request.tooLong {
             Text("tog.long").foregroundStyle(.secondary)
-        } else if let failure {
+        } else if case let .failed(error) = batch.results[item] {
             HStack {
-                Text(verbatim: failure).foregroundStyle(.secondary)
-                Button("tog.retry") { attempt += 1 }.buttonStyle(.link).readingArea()
+                Text(verbatim: failure(error, for: item)).foregroundStyle(.secondary)
+                Button("tog.retry") { batch.retry(item) }.buttonStyle(.link).readingArea()
             }
+        } else if !value(for: item).isEmpty {
+            passage(value(for: item), emphasized: true)
         } else {
             HStack {
                 ProgressView().controlSize(.small)
                 Text("tog.loading").foregroundStyle(.secondary)
+            }.frame(minHeight: 21)
+        }
+    }
+
+    private func changeMode() {
+        speech.stopSpeaking(at: .immediate)
+        copied = nil
+        expanded = false
+        comparing.toggle()
+        batch.show(comparing ? comparison : [engine])
+    }
+
+    @ViewBuilder private var comparisonContent: some View {
+        let rows = VStack(alignment: .leading, spacing: 17) {
+            ForEach(comparison, id: \.self) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 9) {
+                        Text(verbatim: item.displayName(in: comparison))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(item.identifier)
+                        Rectangle().fill(.quaternary).frame(minWidth: 8, maxWidth: .infinity).frame(height: 1)
+                        if case let .finished(value) = batch.results[item] {
+                            actions(for: value, language: request.target, copyText: value, owner: item)
+                        }
+                    }
+                    .frame(height: 22)
+                    resultBody(item).padding(.leading, 10)
+                    googleAttribution(for: item).padding(.leading, 10)
+                }
+            }
+        }
+        let sourceHeight = expanded ? min(110, limit.height * 0.28) : 0
+        fitted(rows, height: max(90, limit.height - 80 - sourceHeight))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 9) {
+                Button {
+                    expanded.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption)
+                        Text("tog.original")
+                    }
+                }.buttonStyle(.plain).foregroundStyle(.secondary).readingArea()
+                Rectangle().fill(.quaternary).frame(height: 1)
+                if expanded { actions(for: text, language: request.source, copyText: "") }
+                Button("tog.single", action: changeMode).buttonStyle(.link).readingArea()
+            }.frame(height: 22)
+            if expanded {
+                fitted(passage(text, emphasized: false), height: sourceHeight).padding(.leading, 10)
             }
         }
     }
@@ -259,7 +351,13 @@ private struct TranslationContent: View {
                     .foregroundStyle(.secondary)
                 Rectangle().fill(.quaternary).frame(height: 1)
                 if isTranslation, !request.tooLong { enginePicker }
-                if !value.isEmpty {
+                if !isTranslation, comparison.count >= 2, !request.tooLong {
+                    Button("tog.compare", action: changeMode)
+                        .buttonStyle(.link)
+                        .help(comparison.map { $0.displayName(in: comparison) }.joined(separator: " · "))
+                        .readingArea()
+                }
+                if !value.isEmpty, !isTranslation || isComplete {
                     actions(for: value, language: language, copyText: isTranslation ? value : "")
                 }
             }
@@ -269,11 +367,16 @@ private struct TranslationContent: View {
                 let available = max(100, limit.height - 114 - badge)
                 fitted(passage(value, emphasized: isTranslation), height: available * (isTranslation ? 0.58 : 0.42))
                     .padding(.leading, 10)
-                if isTranslation { googleAttribution.padding(.leading, 10) }
+                if isTranslation { googleAttribution(for: engine).padding(.leading, 10) }
             } else {
-                onlineResult.padding(.leading, 10)
+                resultBody(engine).padding(.leading, 10)
             }
         }
+    }
+
+    private var isComplete: Bool {
+        if case .finished = batch.results[engine] { return true }
+        return false
     }
 
     @ViewBuilder private var enginePicker: some View {
@@ -286,10 +389,8 @@ private struct TranslationContent: View {
                         guard choice != engine else { return }
                         speech.stopSpeaking(at: .immediate)
                         engine = choice
-                        copied = false
-                        failure = nil
-                        translation = cache[choice] ?? ""
-                        attempt += 1
+                        copied = nil
+                        batch.show([choice], onlineWord: onlineWord)
                     } label: {
                         if choice == engine {
                             Label(choice.title, systemImage: "checkmark")
@@ -308,8 +409,8 @@ private struct TranslationContent: View {
         }
     }
 
-    @ViewBuilder private var googleAttribution: some View {
-        if engine == .google, !translation.isEmpty {
+    @ViewBuilder private func googleAttribution(for item: TranslationEngine) -> some View {
+        if item == .google, case .finished = batch.results[item] {
             let image = colorScheme == .dark ? "google-white@2x" : "google-color@2x"
             if let url = Bundle.main.url(forResource: image, withExtension: "png"),
                let badge = NSImage(contentsOf: url) {
@@ -319,8 +420,12 @@ private struct TranslationContent: View {
         }
     }
 
-    private func actions(for value: String, language: NLLanguage, copyText: String) -> some View {
-        HStack(spacing: 7) {
+    private func actions(
+        for value: String, language: NLLanguage, copyText: String, owner: TranslationEngine? = nil
+    ) -> some View {
+        let key = owner ?? engine
+        let checked = copied == key
+        return HStack(spacing: 7) {
             Button { play(value, language: language) } label: {
                 Image(systemName: "speaker.wave.2").frame(width: 22, height: 22)
             }
@@ -329,16 +434,16 @@ private struct TranslationContent: View {
             if !copyText.isEmpty {
                 Button {
                     copy(copyText)
-                    copied = true
+                    copied = key
                 } label: {
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 22, height: 22)
+                    Image(systemName: checked ? "checkmark" : "doc.on.doc").frame(width: 22, height: 22)
                 }
-                .help(String(localized: copied ? "tog.copied" : "tog.copy"))
-                .accessibilityLabel(Text(copied ? "tog.copied" : "tog.copy"))
-                .task(id: copied) {
-                    guard copied else { return }
+                .help(String(localized: checked ? "tog.copied" : "tog.copy"))
+                .accessibilityLabel(Text(checked ? "tog.copied" : "tog.copy"))
+                .task(id: checked) {
+                    guard checked else { return }
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    if !Task.isCancelled { copied = false }
+                    if !Task.isCancelled, copied == key { copied = nil }
                 }
             }
         }
@@ -385,41 +490,5 @@ private struct TranslationContent: View {
     private func copy(_ value: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)
-    }
-
-    private func translate() async {
-        failure = nil
-        let selected = engine
-        if let cached = cache[selected] {
-            translation = cached
-            return
-        }
-        let coordinator = TranslationCoordinator(dictionary: dictionary, translator: selected)
-        do {
-            let result = try await coordinator.query(request, onlineWord: attempt > 0)
-            guard !Task.isCancelled, engine == selected else { return }
-            switch result {
-            case let .word(entry):
-                word = entry
-                translation = entry.meanings
-            case let .translation(value):
-                cache[selected] = value
-                translation = value
-            }
-        } catch {
-            guard !Task.isCancelled, engine == selected else { return }
-            switch error as? GoogleTranslator.Failure {
-            case .missingKey: failure = String(localized: "tog.key_missing")
-            case .access: failure = String(localized: "tog.google_access")
-            case .quota: failure = String(localized: "tog.google_quota")
-            case .keychain: failure = String(localized: "tog.keychain_error")
-            default:
-                if case .magpie = selected {
-                    failure = String(localized: "tog.magpie_error")
-                } else {
-                    failure = String(localized: "tog.error")
-                }
-            }
-        }
     }
 }

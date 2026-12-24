@@ -1,0 +1,131 @@
+import Foundation
+import Testing
+@testable import Tog
+
+@Suite("Translation comparison")
+struct ComparisonTests {
+    @Test("Default comparison takes a snapshot and different models remain independent")
+    func settings() throws {
+        let name = "tog.test.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = EnginePreferences(defaults: defaults)
+        let first = TranslationEngine.magpie("provider/first")
+        let second = TranslationEngine.magpie("provider/second")
+        settings.select(first)
+        #expect(settings.comparison == [first, .youdao])
+        #expect(!settings.compareByDefault)
+        settings.toggleComparison(second)
+        settings.setCompareByDefault(true)
+        settings.select(.youdao)
+        #expect(settings.current == .youdao)
+        #expect(settings.comparison == [first, .youdao, second])
+        settings.toggleComparison(.youdao)
+        #expect(settings.comparison == [first, second])
+        #expect(settings.compareByDefault)
+        settings.toggleComparison(first)
+        #expect(settings.comparison == [second])
+        #expect(!settings.compareByDefault)
+        settings.setCompareByDefault(true)
+        #expect(!settings.compareByDefault)
+        settings.toggleComparison(first)
+        #expect(settings.comparison == [second, first])
+        #expect(!settings.compareByDefault)
+    }
+
+    @Test("Removing Google credentials disables an incomplete comparison")
+    func credentials() throws {
+        let name = "tog.test.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = EnginePreferences(defaults: defaults)
+        settings.setGoogleConfigured(true)
+        settings.setComparison([.google, .youdao, .google])
+        settings.setCompareByDefault(true)
+        #expect(settings.comparison == [.google, .youdao])
+        settings.setGoogleConfigured(false)
+        settings.setGoogleConfigured(true)
+        #expect(settings.comparison == [.youdao])
+        #expect(!settings.compareByDefault)
+    }
+
+    @Test("Display labels disambiguate models with the same name")
+    func labels() {
+        let models: [TranslationEngine] = [.magpie("aa/deepseek-flash"), .magpie("bb/deepseek-flash")]
+        #expect(models.first?.modelName == "DeepSeek Flash")
+        #expect(models[0].displayName(in: models) != models[1].displayName(in: models))
+        for model in models { #expect(TranslationEngine(identifier: model.identifier) == model) }
+    }
+
+    @Test("Stream shows only translation content and requires a final event")
+    func streaming() throws {
+        var stream = MagpieStream()
+        let ignored = try stream.append(#"data: {"choices":[{"delta":{"role":"assistant","reasoning_content":"private"}}]}"#)
+        #expect(!ignored)
+        _ = try stream.append(#"data: {"choices":[{"delta":{"content":"城市"}}]}"#)
+        #expect(stream.text == "城市")
+        #expect(throws: URLError.self) { try stream.result() }
+        _ = try stream.append(#"data: {"choices":[{"delta":{"content":"绿地"},"finish_reason":"stop"}]}"#)
+        #expect(try stream.result() == "城市绿地")
+        var truncated = MagpieStream()
+        #expect(throws: URLError.self) {
+            try truncated.append(#"data: {"choices":[{"delta":{"content":"half"},"finish_reason":"length"}]}"#)
+        }
+    }
+
+    @Test("A failed engine retries alone and switching modes reuses completed results")
+    @MainActor func independentRetry() async throws {
+        var attempts: [TranslationEngine: Int] = [:]
+        let session = TranslationBatch(request: LookupRequest("A short sentence."), dictionary: OxfordDictionary()) { engine, _ in
+            attempts[engine, default: 0] += 1
+            return TestTranslation(fail: engine == .google && attempts[engine] == 1)
+        }
+        defer { session.close() }
+        func waitForResults() async throws {
+            let deadline = ContinuousClock.now + .seconds(2)
+            while session.results.values.contains(where: { if case .loading = $0 { true } else { false } }) {
+                guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        session.show([.youdao])
+        session.show([.google, .youdao])
+        try await waitForResults()
+        guard case .finished("译文") = session.results[.youdao], case .failed = session.results[.google] else {
+            Issue.record("A failing engine must leave the other result visible")
+            return
+        }
+        session.retry(.youdao)
+        session.retry(.google)
+        session.retry(.google)
+        try await waitForResults()
+        session.show([.youdao])
+        session.show([.google, .youdao])
+        guard case .finished("译文") = session.results[.google] else {
+            Issue.record("Retry should replace only the failure")
+            return
+        }
+        #expect(attempts == [.google: 2, .youdao: 1])
+    }
+
+    @Test("A word, an oversized selection and a closed popup cannot start online comparisons")
+    @MainActor func guards() {
+        for input in ["environment", String(repeating: "a ", count: 2600)] {
+            let session = TranslationBatch(request: LookupRequest(input), dictionary: OxfordDictionary())
+            session.show([.youdao, .google])
+            #expect(session.results.isEmpty)
+            session.close()
+            session.show([.youdao], onlineWord: true)
+            #expect(session.results.isEmpty)
+        }
+    }
+}
+
+private struct TestTranslation: TranslationProvider {
+    let fail: Bool
+
+    func translate(_ request: LookupRequest) async throws -> String {
+        if fail { throw URLError(.notConnectedToInternet) }
+        return "译文"
+    }
+}
