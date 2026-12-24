@@ -10,6 +10,10 @@ macOS 菜单栏查词和翻译工具。选中文字，按 **⌃A** 查看，再�
   <img src="docs/translation.png" width="374" alt="Tog 用 macOS 原生浮窗展示中文译文和英文原文">
 </p>
 
+**[下载 Tog 0.2.0-alpha.7 社区预览版（DMG）](https://github.com/FIERsity/tog/releases/download/v0.2.0-alpha.7/Tog-0.2.0-alpha.7-arm64.dmg)** · Apple 芯片 · macOS 13+ · 免费开源 · 未经 Apple 公证
+
+首次使用请阅读[安装与安全提示](docs/distribution.md)。下载预编译版本无需 Xcode。
+
 ## 使用
 
 - **查词**　英文单词优先查询本机《牛津英汉汉英词典》，显示音标、中文释义和双语例句。未命中时，只有手动点击在线翻译才会发送这个词。可在 macOS「词典」设置中启用并下载该词典。
@@ -29,7 +33,9 @@ macOS 菜单栏查词和翻译工具。选中文字，按 **⌃A** 查看，再�
 
 ## 安装
 
-当前为 **0.2.0-alpha.7**，支持 macOS 13 或更新版本。预编译应用运行时无需 Xcode。当前尚未提供经过 Apple 公证的公开安装包。维护者可以查看 [DMG 打包与分发说明](docs/distribution.md)。
+从 [GitHub Releases](https://github.com/FIERsity/tog/releases/tag/v0.2.0-alpha.7) 获取 DMG 和 SHA-256 校验值。将 Tog 拖入「应用程序」，推出磁盘映像后启动。此社区版使用临时签名，没有 Developer ID，macOS 可能阻止首次打开。请先核对来源和校验值，详见[安装与安全提示](docs/distribution.md)。
+
+启动后点菜单栏小狗 →「设置… → 通用」，按需为刚安装的 Tog 开启辅助功能。此权限允许读取选中文字和控制其他应用。升级时请退出旧版并替换同一路径的应用，系统可能要求重新授权。
 
 ### 从源码构建
 

@@ -3,6 +3,11 @@
 set -eu
 setopt pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+community=0
+if [[ "${1:-}" == --community ]]; then
+    community=1
+    shift
+fi
 target=${1:?Pass a new Tog.app output path}
 [[ $# == 1 && ! -e "$target" && ! -L "$target" && "$target" == */Tog.app ]] || exit 1
 target=${target:a}
@@ -39,7 +44,10 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$work/Tog.iconset" -o Resources/Tog.icns
 cp "$here/LICENSE" "$here/NOTICE" Resources/
-if [[ -n "${TOG_SIGN_IDENTITY:-}" ]]; then
+if (( community )); then
+    # Explicit public build, isolated from the stable identity used by install.py.
+    codesign --force --sign - --timestamp=none "$app"
+elif [[ -n "${TOG_SIGN_IDENTITY:-}" ]]; then
     [[ "$TOG_SIGN_IDENTITY" != "-" ]] || { echo "Ad hoc signing is disabled" >&2; exit 1; }
     if [[ "$TOG_SIGN_IDENTITY" == "Developer ID Application: "* ]]; then
         codesign --force --options runtime --timestamp --sign "$TOG_SIGN_IDENTITY" "$app"

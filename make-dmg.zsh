@@ -2,8 +2,8 @@
 # Stage only the signed application. This never submits or publishes the image.
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-if [[ $# != 3 || ( "$1" != --preview && "$1" != --distribution ) ]]; then
-    echo 'Usage: ./make-dmg.zsh --preview|--distribution /path/Tog.app /new/path.dmg' >&2
+if [[ $# != 3 || ( "$1" != --preview && "$1" != --community && "$1" != --distribution ) ]]; then
+    echo 'Usage: ./make-dmg.zsh --preview|--community|--distribution /path/Tog.app /new/path.dmg' >&2
     exit 2
 fi
 mode=$1
@@ -16,7 +16,14 @@ out=${3:a}
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.fiersity.Tog ]]
 codesign --verify --strict --deep "$app"
 volume="Tog Preview"
-if [[ "$mode" == --distribution ]]; then
+if [[ "$mode" == --community ]]; then
+    details=$(codesign -dv --verbose=4 "$app" 2>&1)
+    if ! grep -Fxq 'Signature=adhoc' <<< "$details"; then
+        echo 'Use package.zsh --community to avoid embedding a personal signing identity.' >&2
+        exit 1
+    fi
+    volume="Tog Community"
+elif [[ "$mode" == --distribution ]]; then
     identity=${TOG_SIGN_IDENTITY:-}
     details=$(codesign -dv --verbose=4 "$app" 2>&1)
     if [[ "$identity" != "Developer ID Application: "* ]] ||
@@ -31,7 +38,7 @@ fi
 work=$(mktemp -d)
 trap '/usr/bin/python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$work"' EXIT
 mkdir "$work/root"
-ditto "$app" "$work/root/Tog.app"
+ditto --noextattr --noqtn --noacl "$app" "$work/root/Tog.app"
 codesign --verify --strict --deep "$work/root/Tog.app"
 ln -s /Applications "$work/root/Applications"
 hdiutil create -quiet -format UDZO -fs HFS+ -volname "$volume" -srcfolder "$work/root" "$work/Tog.dmg"
@@ -39,6 +46,8 @@ if [[ "$mode" == --distribution ]]; then
     codesign --timestamp --sign "$identity" -i com.fiersity.Tog.diskimage "$work/Tog.dmg"
     codesign --verify --strict "$work/Tog.dmg"
     echo 'Signed for submission. Notarize and staple before distributing.'
+elif [[ "$mode" == --community ]]; then
+    echo 'Community build. Ad hoc signature, no Developer ID or Apple notarization.'
 else
     echo 'Local preview only. Do not publish this disk image.'
 fi
