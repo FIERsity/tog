@@ -10,7 +10,7 @@ here=${0:A:h}
 work=$(mktemp -d)
 trap '/usr/bin/python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$work"' EXIT
 app="$work/Tog.app"
-build=${TOG_BUILD_NUMBER:-11}
+build=${TOG_BUILD_NUMBER:-12}
 [[ "$build" == <1-9999> && "$build" != 0* ]] || { echo "Invalid Tog build number" >&2; exit 1; }
 "$here/swiftpm.zsh" build --product Tog
 bin=$("$here/swiftpm.zsh" build --show-bin-path)
@@ -41,7 +41,11 @@ iconutil -c icns "$work/Tog.iconset" -o Resources/Tog.icns
 cp "$here/LICENSE" "$here/NOTICE" Resources/
 if [[ -n "${TOG_SIGN_IDENTITY:-}" ]]; then
     [[ "$TOG_SIGN_IDENTITY" != "-" ]] || { echo "Ad hoc signing is disabled" >&2; exit 1; }
-    codesign --force --deep --sign "$TOG_SIGN_IDENTITY" "$app"
+    if [[ "$TOG_SIGN_IDENTITY" == "Developer ID Application: "* ]]; then
+        codesign --force --options runtime --timestamp --sign "$TOG_SIGN_IDENTITY" "$app"
+    else
+        codesign --force --deep --sign "$TOG_SIGN_IDENTITY" "$app"
+    fi
 else
     /usr/bin/python3 "$here/sign.py" "$app"
 fi

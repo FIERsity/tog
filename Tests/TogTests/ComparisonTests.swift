@@ -33,6 +33,33 @@ struct ComparisonTests {
         #expect(!settings.compareByDefault)
     }
 
+    @Test("Moving models preserves the default, saves ordering and rejects stale drops")
+    func order() throws {
+        let name = "tog.test.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = EnginePreferences(defaults: defaults)
+        let a = TranslationEngine.magpie("a/model")
+        let b = TranslationEngine.magpie("b/model")
+        prefs.select(a)
+        let initial: [TranslationEngine] = [a, .youdao, b]
+        prefs.setComparison(initial)
+        prefs.setCompareByDefault(true)
+        prefs.moveComparison(initial, from: [0], to: 3)
+        let reopened = EnginePreferences(defaults: defaults)
+        #expect(reopened.comparison == [.youdao, b, a])
+        #expect(reopened.current == a && reopened.compareByDefault)
+        #expect(reopened.lookupChoices == [.youdao, a, b])
+        prefs.moveComparison(initial, from: [2], to: 0)
+        prefs.moveComparison(prefs.comparison, from: [5], to: 0)
+        prefs.moveComparison(prefs.comparison, from: [0], to: 5)
+        #expect(prefs.comparison == [.youdao, b, a])
+        prefs.moveComparison(prefs.comparison, from: [1], to: 0)
+        #expect(prefs.comparison == [b, .youdao, a])
+        prefs.toggleComparison(b)
+        #expect(!prefs.lookupChoices.contains(b))
+    }
+
     @Test("Removing Google credentials disables an incomplete comparison")
     func credentials() throws {
         let name = "tog.test.\(UUID().uuidString)"

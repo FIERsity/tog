@@ -9,3 +9,4 @@ __pycache__/
 *.keychain*
 *.pem
 .env*
+*.dmg

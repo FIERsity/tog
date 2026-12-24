@@ -4,9 +4,10 @@
 //
 
 import AppKit
+import Combine
 
 @MainActor
-final class TranslationMenu: NSObject, NSMenuDelegate {
+final class TranslationMenu: NSObject, NSMenuDelegate, ObservableObject {
     let preferences = EnginePreferences(defaults: .standard)
     private var refresh: Task<Void, Never>?
 
@@ -77,20 +78,28 @@ final class TranslationMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func toggleDefault() {
+        objectWillChange.send()
         preferences.setCompareByDefault(!preferences.compareByDefault)
     }
 
     @objc private func toggleEngine(_ sender: NSMenuItem) {
         guard let engine = sender.representedObject as? TranslationEngine else { return }
+        objectWillChange.send()
         preferences.toggleComparison(engine)
     }
 
     @objc private func choose(_ sender: NSMenuItem) {
         guard let engine = sender.representedObject as? TranslationEngine else { return }
+        objectWillChange.send()
         preferences.select(engine)
     }
 
     @objc private func configureGoogle(_ sender: NSMenuItem) {
+        configureGoogle()
+    }
+
+    func configureGoogle() {
+        defer { objectWillChange.send() }
         let existing = preferences.googleConfigured
         NSApp.activate(ignoringOtherApps: true)
         let dialog = NSAlert()
@@ -142,7 +151,7 @@ final class TranslationMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    // Only opening the Magpie submenu should contact the gateway.
+    // Load the menu catalog on demand. Settings keeps its own refreshable catalog.
     func menuWillOpen(_ menu: NSMenu) {
         menu.removeAllItems()
         if menu !== comparisonModels, let saved = preferences.model {

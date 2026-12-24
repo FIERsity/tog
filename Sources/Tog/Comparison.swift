@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SwiftUI
 
 extension TranslationEngine {
     var identifier: String {
@@ -54,6 +55,12 @@ extension EnginePreferences {
         }
     }
 
+    /// Let a single lookup use any configured model without changing the default.
+    var lookupChoices: [TranslationEngine] {
+        let configured = choices
+        return configured + comparison.filter { !configured.contains($0) }
+    }
+
     var compareByDefault: Bool {
         defaults.bool(forKey: "tog.comparison.enabled") && comparison.count >= 2
     }
@@ -61,6 +68,16 @@ extension EnginePreferences {
     func setComparison(_ engines: [TranslationEngine]) {
         defaults.set(engines.map(\.identifier), forKey: "tog.comparison.engines")
         if comparison.count < 2 { defaults.set(false, forKey: "tog.comparison.enabled") }
+    }
+
+    /// Drop offsets refer to the list before removal. Ignore stale drags if a menu
+    /// action changed the order while the settings window was still open.
+    func moveComparison(_ snapshot: [TranslationEngine], from rows: IndexSet, to offset: Int) {
+        guard snapshot == comparison, !rows.isEmpty, rows.allSatisfy(snapshot.indices.contains),
+              (0 ... snapshot.count).contains(offset) else { return }
+        var list = snapshot
+        list.move(fromOffsets: rows, toOffset: offset)
+        if list != snapshot { setComparison(list) }
     }
 
     func toggleComparison(_ engine: TranslationEngine) {

@@ -28,7 +28,7 @@ final class TogTranslation: NSObject, NSPopoverDelegate {
         let session = TranslationBatch(request: request, dictionary: dictionary)
         batch = session
         let content = TranslationContent(
-            request: request, dictionary: dictionary, batch: session, choices: preferences.choices,
+            request: request, dictionary: dictionary, batch: session, choices: preferences.lookupChoices,
             comparison: preferences.comparison, limit: placement.limit, engine: preferences.current,
             comparing: !request.isWord && !request.tooLong && preferences.compareByDefault
         ) { [weak self] regions in
@@ -156,7 +156,7 @@ private struct TranslationContent: View {
     let updateRegions: ([CGRect]) -> ()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 11) {
             if request.isWord {
                 wordContent
             } else if comparing {
@@ -166,8 +166,8 @@ private struct TranslationContent: View {
                 section(request.source, text: text, isTranslation: false)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 13)
         .frame(width: limit.width, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .coordinateSpace(name: ReadingArea.space)
@@ -203,7 +203,7 @@ private struct TranslationContent: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 8) {
                 Text(verbatim: text)
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .font(.system(size: 21, weight: .semibold, design: .serif))
                     .textSelection(.enabled)
                     .lineLimit(2)
                     .readingArea()
@@ -211,12 +211,17 @@ private struct TranslationContent: View {
                 actions(for: text, language: request.source, copyText: translation)
             }
             if let word, !word.phonetic.isEmpty {
-                Text(verbatim: word.phonetic).font(.system(size: 14)).foregroundStyle(.secondary)
-                    .textSelection(.enabled).readingArea()
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: word.phonetic).fixedSize(horizontal: true, vertical: false)
+                    Text(verbatim: word.phonetic.replacingOccurrences(of: "   US /", with: "\nUS /"))
+                        .lineSpacing(2)
+                }
+                .font(.system(size: 13)).foregroundStyle(.secondary)
+                .textSelection(.enabled).readingArea()
             }
         }
         if let word {
-            let details = VStack(alignment: .leading, spacing: 13) {
+            let details = VStack(alignment: .leading, spacing: 10) {
                 if !word.meanings.isEmpty {
                     passage(word.meanings, emphasized: true)
                 } else if !onlineWord {
@@ -249,7 +254,7 @@ private struct TranslationContent: View {
                     Link("tog.dictionary", destination: url).font(.callout).readingArea()
                 }
             }
-            fitted(details, height: max(88, limit.height - 150))
+            fitted(details, height: max(88, limit.height - 108))
         } else {
             ProgressView().controlSize(.small)
         }
@@ -301,12 +306,12 @@ private struct TranslationContent: View {
     }
 
     @ViewBuilder private var comparisonContent: some View {
-        let rows = VStack(alignment: .leading, spacing: 17) {
+        let rows = VStack(alignment: .leading, spacing: 12) {
             ForEach(comparison, id: \.self) { item in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 9) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
                         Text(verbatim: item.displayName(in: comparison))
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                             .help(item.identifier)
@@ -316,15 +321,15 @@ private struct TranslationContent: View {
                         }
                     }
                     .frame(height: 22)
-                    resultBody(item).padding(.leading, 10)
-                    googleAttribution(for: item).padding(.leading, 10)
+                    resultBody(item).padding(.leading, 2)
+                    googleAttribution(for: item).padding(.leading, 2)
                 }
             }
         }
-        let sourceHeight = expanded ? min(110, limit.height * 0.28) : 0
-        fitted(rows, height: max(90, limit.height - 80 - sourceHeight))
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 9) {
+        let sourceHeight = expanded ? min(86, limit.height * 0.26) : 0
+        fitted(rows, height: max(90, limit.height - 68 - sourceHeight))
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 7) {
                 Button {
                     expanded.toggle()
                 } label: {
@@ -338,19 +343,19 @@ private struct TranslationContent: View {
                 Button("tog.single", action: changeMode).buttonStyle(.link).readingArea()
             }.frame(height: 22)
             if expanded {
-                fitted(passage(text, emphasized: false), height: sourceHeight).padding(.leading, 10)
+                fitted(passage(text, emphasized: false), height: sourceHeight).padding(.leading, 2)
             }
         }
     }
 
     private func section(_ language: NLLanguage, text value: String, isTranslation: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 9) {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 7) {
                 Text(verbatim: Locale.current.localizedString(forIdentifier: language.rawValue) ?? language.rawValue)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     .foregroundStyle(.secondary)
                 Rectangle().fill(.quaternary).frame(height: 1)
-                if isTranslation, !request.tooLong { enginePicker }
+                if isTranslation, !request.tooLong { enginePicker.layoutPriority(1) }
                 if !isTranslation, comparison.count >= 2, !request.tooLong {
                     Button("tog.compare", action: changeMode)
                         .buttonStyle(.link)
@@ -364,12 +369,12 @@ private struct TranslationContent: View {
             .frame(height: 22)
             if !value.isEmpty {
                 let badge: CGFloat = engine == .google ? 23 : 0
-                let available = max(100, limit.height - 114 - badge)
+                let available = max(100, limit.height - 94 - badge)
                 fitted(passage(value, emphasized: isTranslation), height: available * (isTranslation ? 0.58 : 0.42))
-                    .padding(.leading, 10)
-                if isTranslation { googleAttribution(for: engine).padding(.leading, 10) }
+                    .padding(.leading, 2)
+                if isTranslation { googleAttribution(for: engine).padding(.leading, 2) }
             } else {
-                resultBody(engine).padding(.leading, 10)
+                resultBody(engine).padding(.leading, 2)
             }
         }
     }
@@ -393,17 +398,17 @@ private struct TranslationContent: View {
                         batch.show([choice], onlineWord: onlineWord)
                     } label: {
                         if choice == engine {
-                            Label(choice.title, systemImage: "checkmark")
+                            Label(choice.displayName(in: choices), systemImage: "checkmark")
                         } else {
-                            Text(verbatim: choice.title)
+                            Text(verbatim: choice.displayName(in: choices))
                         }
                     }
                 }
             } label: {
-                Text(verbatim: engine.title).font(.callout)
+                Text(verbatim: engine.displayName(in: choices)).font(.callout).lineLimit(1).truncationMode(.middle)
             }
             .menuStyle(.borderlessButton)
-            .fixedSize()
+            .frame(maxWidth: 132, alignment: .trailing)
             .help(String(localized: "tog.once"))
             .readingArea()
         }
@@ -425,7 +430,7 @@ private struct TranslationContent: View {
     ) -> some View {
         let key = owner ?? engine
         let checked = copied == key
-        return HStack(spacing: 7) {
+        return HStack(spacing: 3) {
             Button { play(value, language: language) } label: {
                 Image(systemName: "speaker.wave.2").frame(width: 22, height: 22)
             }
@@ -447,6 +452,7 @@ private struct TranslationContent: View {
                 }
             }
         }
+        .font(.system(size: 12))
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
         .readingArea()
@@ -454,9 +460,9 @@ private struct TranslationContent: View {
 
     private func passage(_ value: String, emphasized: Bool) -> some View {
         Text(verbatim: value)
-            .font(.system(size: emphasized ? 17 : 16, weight: emphasized ? .medium : .regular, design: .serif))
+            .font(.system(size: emphasized ? 16 : 14, weight: .regular, design: request.isWord ? .serif : .default))
             .foregroundStyle(emphasized ? .primary : .secondary)
-            .lineSpacing(4)
+            .lineSpacing(3)
             .textSelection(.enabled)
             .multilineTextAlignment(.leading)
             .readingArea()

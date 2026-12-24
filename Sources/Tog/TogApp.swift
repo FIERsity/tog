@@ -96,6 +96,7 @@ final class TogApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("tog.speech", to: menu, action: #selector(toggleSpeech)).state =
             TogPreferences.autoPlayAudio ? .on : .off
         menu.addItem(.separator())
+        add("tog.settings_menu", to: menu, action: #selector(showSettings)).keyEquivalent = ","
         let about = menu.addItem(withTitle: String(localized: "tog.about"), action: nil, keyEquivalent: "")
         let info = NSMenu()
         about.submenu = info
@@ -122,6 +123,19 @@ final class TogApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let translationMenu = TranslationMenu()
     private let lookup = SelectionLookup()
+    private lazy var settings = TogSettingsWindow(engines: translationMenu) { [weak self] value in
+        self?.setShortcut(alternate: value)
+    } requestAccess: { [weak self] in
+        self?.requestAccess()
+    }
+
+    @objc private func showSettings() {
+        pending?.cancel()
+        pending = nil
+        lookup.dismiss()
+        settings.show()
+    }
+
     private var alternate = UserDefaults.standard.bool(forKey: "tog.alternate")
     private var hotKey: HotKey?
     private var pending: Task<(), Never>?
@@ -148,7 +162,11 @@ final class TogApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc
     private func chooseShortcut(_ sender: NSMenuItem) {
-        alternate = sender.tag == 1
+        setShortcut(alternate: sender.tag == 1)
+    }
+
+    private func setShortcut(alternate value: Bool) {
+        alternate = value
         UserDefaults.standard.set(alternate, forKey: "tog.alternate")
         registerShortcut()
     }

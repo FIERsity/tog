@@ -46,6 +46,7 @@ struct TogWordTests {
         #expect(selection == CGRect(x: -525, y: 427, width: 67, height: 23))
         let pointer = CGPoint(x: -1250, y: 0)
         let word = SelectionLookup.placement(selection: selection, word: true, pointer: pointer, visible: screen)
+        #expect(word.limit.width == 328 && word.limit.height <= 388)
         #expect(word.highlight && word.anchor == selection)
         for rect in [CGRect.zero, bounds.offsetBy(dx: 500, dy: 0), bounds.insetBy(dx: 0, dy: -30)] {
             let result = SelectionLookup.placement(
@@ -56,6 +57,7 @@ struct TogWordTests {
         }
         let lines = CGRect(x: -1100, y: -80, width: 350, height: 125)
         let sentence = SelectionLookup.placement(selection: lines, word: false, pointer: pointer, visible: screen)
+        #expect(sentence.limit.width == 348 && sentence.limit.height <= 388)
         #expect(!sentence.highlight && sentence.anchor.midX == lines.midX)
         #expect(sentence.edge == .maxY && sentence.anchor.maxY == lines.maxY)
         let missing = SelectionLookup.placement(selection: nil, word: true, pointer: pointer, visible: screen)

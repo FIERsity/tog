@@ -42,7 +42,7 @@ final class SelectionLookup {
             anchor: highlight ? rect : QueryWindowGeometry.fitting(edge, in: visible),
             highlight: highlight,
             edge: down ? .minY : .maxY,
-            limit: CGSize(width: min(390, visible.width - 48), height: min(480, available - 44))
+            limit: CGSize(width: min(word ? 328 : 348, visible.width - 48), height: min(388, available - 44))
         )
     }
 
