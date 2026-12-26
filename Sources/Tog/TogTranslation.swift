@@ -29,7 +29,8 @@ final class TogTranslation: NSObject, NSPopoverDelegate {
         let session = TranslationBatch(request: request, dictionary: dictionary, cache: cache)
         batch = session
         let content = TranslationContent(
-            request: request, dictionary: dictionary, batch: session, choices: preferences.lookupChoices,
+            request: request, batch: session, choices: preferences.lookupChoices,
+            autoTranslateWord: preferences.defaults.bool(forKey: "tog.autoTranslateWord"),
             comparison: preferences.comparison, limit: LookupLayout.size(request, limit: placement.limit),
             merge: preferences.defaults.bool(forKey: "tog.mergeDuplicates"),
             updatePin: { [weak self, weak anchor] pinned in
@@ -160,9 +161,9 @@ private struct TranslationContent: View {
     // MARK: Internal
 
     let request: LookupRequest
-    let dictionary: OxfordDictionary
     @ObservedObject var batch: TranslationBatch
     let choices: [TranslationEngine]
+    let autoTranslateWord: Bool
     let comparison: [TranslationEngine]
     let limit: CGSize
     let merge: Bool
@@ -190,8 +191,7 @@ private struct TranslationContent: View {
         .onPreferenceChange(ReadingArea.self, perform: updateRegions)
         .task {
             if request.isWord {
-                let entry = await dictionary.lookup(text)
-                if !Task.isCancelled { word = entry }
+                await batch.lookupWord(fallback: autoTranslateWord ? engine : nil)
             } else {
                 batch.show(comparing ? comparison : [engine])
             }
@@ -201,13 +201,13 @@ private struct TranslationContent: View {
 
     // MARK: Private
 
-    @State private var word: TogWord?
-    @State private var onlineWord = false
+    private var word: TogWord? { batch.word }
+    private var onlineWord: Bool { request.isWord && batch.results[engine] != nil }
     @State private var expanded = false
     @State private var pinned = false
     @State private var separated = false
     private var translation: String {
-        if let word, !word.meanings.isEmpty { return word.meanings }
+        if let word, !onlineWord { return word.meanings }
         return value(for: engine)
     }
 
@@ -256,17 +256,16 @@ private struct TranslationContent: View {
         }
         if let word {
             let details = VStack(alignment: .leading, spacing: 10) {
-                if !word.meanings.isEmpty {
-                    passage(word.meanings, emphasized: true)
-                } else if !onlineWord {
-                    Button(String(format: String(localized: "tog.online_engine"), engine.title)) {
-                        onlineWord = true
-                        batch.show([engine], onlineWord: true)
-                    }.buttonStyle(.link).readingArea()
-                } else {
-                    enginePicker
+                if onlineWord {
                     resultBody(engine)
                     googleAttribution(for: engine)
+                    enginePicker
+                } else if !word.meanings.isEmpty {
+                    passage(word.meanings, emphasized: true)
+                } else {
+                    Button(String(format: String(localized: "tog.online_engine"), engine.modelName)) {
+                        batch.show([engine], onlineWord: true)
+                    }.buttonStyle(.link).readingArea()
                 }
                 if !word.example.isEmpty {
                     let lines = word.example.split(separator: "\n", maxSplits: 1)
@@ -481,7 +480,7 @@ private struct TranslationContent: View {
                         speech.stopSpeaking(at: .immediate)
                         engine = choice
                         copied = nil
-                        batch.show([choice], onlineWord: onlineWord)
+                        batch.show([choice], onlineWord: request.isWord)
                     } label: {
                         if choice == engine {
                             Label(choice.displayName(in: choices), systemImage: "checkmark")

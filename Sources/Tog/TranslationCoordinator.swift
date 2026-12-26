@@ -63,7 +63,7 @@ struct TranslationCoordinator: Sendable {
     let dictionary: any DictionaryProvider
     let translator: any TranslationProvider
 
-    /// A dictionary miss is still a local result. Only the explicit online action can send a word.
+    /// The popover decides whether an online word lookup is enabled. The default stays local.
     func query(_ request: LookupRequest, onlineWord: Bool = false) async throws -> Result {
         try Task.checkCancellation()
         guard !request.text.isEmpty else { throw Failure.empty }

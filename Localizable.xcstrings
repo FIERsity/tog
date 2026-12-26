@@ -664,6 +664,40 @@
         }
       }
     },
+    "tog.auto_translate_word" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-translate missing Chinese definitions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少中文释义时自动在线翻译"
+          }
+        }
+      }
+    },
+    "tog.auto_translate_word_help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send just the word to your single translator when a local Chinese definition is unavailable. Charges may apply."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查不到中文释义时，仅将该词发送给单译引擎，可能产生费用。"
+          }
+        }
+      }
+    },
     "tog.online_engine" : {
       "extractionState" : "manual",
       "localizations" : {

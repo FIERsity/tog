@@ -43,12 +43,13 @@ private final class SettingsPanel: NSWindow {
 
 @MainActor
 struct TogSettings: View {
-    static let size = CGSize(width: 408, height: 320)
+    static let size = CGSize(width: 408, height: 350)
     @ObservedObject var engines: TranslationMenu
     let shortcut: (Bool) -> Void
     let requestAccess: () -> Void
     @AppStorage("tog.alternate") private var alternate = false
     @AppStorage("EZConfiguration_kAutoPlayAudioKey") private var speech = false
+    @AppStorage("tog.autoTranslateWord") private var autoTranslateWord = false
     @AppStorage("tog.mergeDuplicates") private var mergeDuplicates = false
     @AppStorage("tog.cacheDisabled") private var cacheDisabled = false
     @State private var comparisonTab = false
@@ -111,6 +112,8 @@ struct TogSettings: View {
                     .frame(maxWidth: 202, alignment: .trailing)
                     .help(preferences.current.identifier)
                 }
+                Toggle("tog.auto_translate_word", isOn: $autoTranslateWord)
+                    .help(Text("tog.auto_translate_word_help"))
                 LabeledContent("tog.google_key") {
                     Button(preferences.googleConfigured ? "tog.manage" : "tog.google_setup") {
                         engines.configureGoogle()

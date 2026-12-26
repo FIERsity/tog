@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import NaturalLanguage
 import SwiftUI
 
 extension TranslationEngine {
@@ -108,6 +109,7 @@ final class TranslationBatch: ObservableObject {
     }
 
     let request: LookupRequest
+    @Published private(set) var word: TogWord?
     @Published private(set) var results: [TranslationEngine: State] = [:]
     typealias Partial = @MainActor @Sendable (String) -> Void
     typealias ProviderFactory = (TranslationEngine, @escaping Partial) -> any TranslationProvider
@@ -140,8 +142,20 @@ final class TranslationBatch: ObservableObject {
         self.dictionary = dictionary
     }
 
+    /// Always consult the local dictionary before reusing or requesting an online result.
+    func lookupWord(fallback: TranslationEngine?) async {
+        guard request.isWord, !closed, !Task.isCancelled, word == nil else { return }
+        let entry = await dictionary.lookup(request.text)
+        guard !closed, !Task.isCancelled, word == nil else { return }
+        word = entry
+        if let fallback, request.target == .simplifiedChinese,
+           entry.meanings.range(of: #"\p{Han}"#, options: .regularExpression) == nil {
+            show([fallback], onlineWord: true)
+        }
+    }
+
     func show(_ engines: [TranslationEngine], onlineWord: Bool = false) {
-        guard !closed, !request.tooLong, !request.isWord || onlineWord else { return }
+        guard !closed, !request.tooLong, !request.isWord || (onlineWord && engines.count == 1) else { return }
         for engine in Array(tasks.keys) where !engines.contains(engine) {
             deadlines.removeValue(forKey: engine)?.cancel()
             tasks.removeValue(forKey: engine)?.cancel()

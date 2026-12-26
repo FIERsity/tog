@@ -135,6 +135,63 @@ struct ComparisonTests {
         #expect(attempts == [.google: 2, .youdao: 1])
     }
 
+    @Test("Only a missing Chinese gloss uses the preferred single translator, preserving the reading")
+    @MainActor func wordFallback() async throws {
+        let engine = TranslationEngine.magpie("sample/model")
+        let request = LookupRequest("木漏れ日")
+        let cache = TranslationCache()
+        var calls: [TranslationEngine] = []
+        func make(_ meanings: String) -> TranslationBatch {
+            let dictionary = WordFixture(entry: TogWord(phonetic: "こもれび", meanings: meanings))
+            return TranslationBatch(request: request, dictionary: dictionary, cache: cache) { item, _ in
+                calls.append(item)
+                return TestTranslation(fail: false)
+            }
+        }
+        let local = make("透过树叶的阳光")
+        await local.lookupWord(fallback: engine)
+        #expect(local.results.isEmpty)
+        #expect(calls.isEmpty)
+        let missing = make("")
+        defer { missing.close() }
+        await missing.lookupWord(fallback: engine)
+        await missing.lookupWord(fallback: engine)
+        #expect(missing.word?.phonetic == "こもれび")
+        #expect(calls == [engine])
+        let deadline = ContinuousClock.now + .seconds(2)
+        while case .loading = missing.results[engine] {
+            guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let repeated = make("sunlight")
+        await repeated.lookupWord(fallback: engine)
+        guard case .finished("译文") = repeated.results[engine] else {
+            Issue.record("A cache hit should be immediately available for a non-Chinese gloss")
+            return
+        }
+        let manual = make("")
+        await manual.lookupWord(fallback: nil)
+        #expect(manual.results.isEmpty)
+        manual.show([.youdao, .google], onlineWord: true)
+        #expect(manual.results.isEmpty)
+        manual.show([engine], onlineWord: true)
+        #expect(manual.results.count == 1)
+        #expect(calls == [engine])
+    }
+
+    @Test("A closed popup or a Chinese-to-English lookup never triggers Chinese definition fallback")
+    @MainActor func preventFallback() async {
+        for input in ["木漏れ日", "木"] {
+            let session = TranslationBatch(request: LookupRequest(input), dictionary: WordFixture(entry: TogWord())) { _, _ in
+                Issue.record("Unexpected online request")
+                return TestTranslation(fail: false)
+            }
+            if input == "木漏れ日" { session.close() }
+            await session.lookupWord(fallback: .google)
+            #expect(session.results.isEmpty)
+        }
+    }
+
     @Test("A word, an oversized selection and a closed popup cannot start online comparisons")
     @MainActor func guards() {
         for input in ["environment", String(repeating: "a ", count: 2600)] {
@@ -155,4 +212,9 @@ private struct TestTranslation: TranslationProvider {
         if fail { throw URLError(.notConnectedToInternet) }
         return "译文"
     }
+}
+
+private struct WordFixture: DictionaryProvider {
+    let entry: TogWord
+    func lookup(_ term: String) async -> TogWord { entry }
 }
