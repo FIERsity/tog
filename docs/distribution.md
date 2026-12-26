@@ -32,8 +32,8 @@ cat SHA256SUMS.txt
 out=$(mktemp -d)
 ./package.zsh --community "$out/Tog.app"
 lipo -archs "$out/Tog.app/Contents/MacOS/Tog"
-./make-dmg.zsh --community "$out/Tog.app" "$out/Tog-0.2.0-alpha.7-arm64.dmg"
-(cd "$out" && shasum -a 256 Tog-0.2.0-alpha.7-arm64.dmg > SHA256SUMS.txt)
+./make-dmg.zsh --community "$out/Tog.app" "$out/Tog-0.2.0-alpha.8-arm64.dmg"
+(cd "$out" && shasum -a 256 Tog-0.2.0-alpha.8-arm64.dmg > SHA256SUMS.txt)
 ```
 
 在同一 GitHub 预发布中提供匹配的源代码、构建脚本、依赖源码与许可证，并说明架构、签名方式、权限、网络服务和验证范围。请勿上传钥匙串、密钥、个人构建目录或本机预览包。

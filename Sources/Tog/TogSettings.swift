@@ -49,6 +49,8 @@ struct TogSettings: View {
     let requestAccess: () -> Void
     @AppStorage("tog.alternate") private var alternate = false
     @AppStorage("EZConfiguration_kAutoPlayAudioKey") private var speech = false
+    @AppStorage("tog.mergeDuplicates") private var mergeDuplicates = false
+    @AppStorage("tog.cacheDisabled") private var cacheDisabled = false
     @State private var comparisonTab = false
     @State private var selection: TranslationEngine?
     @State private var trusted = AXIsProcessTrusted()
@@ -92,6 +94,10 @@ struct TogSettings: View {
                     Text("⌥D").tag(true)
                 }.pickerStyle(.menu).help(Text("tog.shortcut_help"))
                 Toggle("tog.speech", isOn: $speech)
+                Toggle("tog.cache", isOn: Binding(get: { !cacheDisabled }, set: { enabled in
+                    cacheDisabled = !enabled
+                    if !enabled { TranslationCache.shared.removeAll() }
+                })).help(Text("tog.cache_help"))
             }
             Section {
                 LabeledContent("tog.primary") {
@@ -136,6 +142,12 @@ struct TogSettings: View {
                 ))
                 .toggleStyle(.switch).labelsHidden().controlSize(.small)
                 .disabled(list.count < 2)
+            }
+            HStack {
+                Text("tog.merge")
+                Spacer()
+                Toggle("tog.merge", isOn: $mergeDuplicates)
+                    .toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
             VStack(spacing: 0) {
                 ScrollViewReader { proxy in

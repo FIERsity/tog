@@ -136,10 +136,12 @@ final class TranslationMenu: NSObject, NSMenuDelegate, ObservableObject {
                 switch dialog.runModal() {
                 case .alertFirstButtonReturn:
                     try GoogleKey.save(input.stringValue)
+                    TranslationCache.shared.removeAll()
                     preferences.setGoogleConfigured(true)
                     if !existing { preferences.select(.google) }
                 case .alertThirdButtonReturn:
                     try GoogleKey.remove()
+                    TranslationCache.shared.removeAll()
                     preferences.setGoogleConfigured(false)
                 default: break
                 }

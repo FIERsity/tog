@@ -4,7 +4,7 @@ Copyright (c) 2026 FIERsity
 Based on Easydict, Copyright (c) 2023 Tisfeng and contributors.
 https://github.com/tisfeng/Easydict/tree/b6e5c8ceffa6e42d09e5e405a5eebadb9e80f01f
 
-Modified by FIERsity, 2026-12-21 to 2026-12-24. Changes include a standalone
+Modified by FIERsity, 2026-12-21 to 2026-12-26. Changes include a standalone
 Swift package, menu bar application, selection and popover behavior, bilingual
 dictionary extraction, translation providers, and local installation scripts.
 The dictionary and Youdao code, window geometry and string utilities include

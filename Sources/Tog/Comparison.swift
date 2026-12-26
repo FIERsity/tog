@@ -116,15 +116,25 @@ final class TranslationBatch: ObservableObject {
     private let dictionary: any DictionaryProvider
     private var tasks: [TranslationEngine: Task<Void, Never>] = [:]
     private var closed = false
+    private var attempts: [TranslationEngine: UUID] = [:]
+    private var deadlines: [TranslationEngine: Task<Void, Never>] = [:]
+    private let timeout: Duration
+    private let cache: TranslationCache?
+    private let generation: Int
 
     init(
         request: LookupRequest,
         dictionary: any DictionaryProvider,
+        cache: TranslationCache? = nil,
+        timeout: Duration = .seconds(35),
         makeProvider: @escaping ProviderFactory = { engine, partial in
             if case let .magpie(id) = engine { return MagpieTranslator(model: id, onPartial: partial) }
             return engine
         }
     ) {
+        self.cache = cache
+        self.generation = cache?.generation ?? 0
+        self.timeout = timeout
         self.makeProvider = makeProvider
         self.request = request
         self.dictionary = dictionary
@@ -133,11 +143,16 @@ final class TranslationBatch: ObservableObject {
     func show(_ engines: [TranslationEngine], onlineWord: Bool = false) {
         guard !closed, !request.tooLong, !request.isWord || onlineWord else { return }
         for engine in Array(tasks.keys) where !engines.contains(engine) {
+            deadlines.removeValue(forKey: engine)?.cancel()
             tasks.removeValue(forKey: engine)?.cancel()
             results[engine] = nil
         }
         for engine in engines where results[engine] == nil {
-            start(engine)
+            if let text = cache?.value(for: TranslationCache.Key(request, engine: engine)) {
+                results[engine] = .finished(text)
+            } else {
+                start(engine)
+            }
         }
     }
 
@@ -150,26 +165,42 @@ final class TranslationBatch: ObservableObject {
         closed = true
         tasks.values.forEach { $0.cancel() }
         tasks.removeAll()
+        deadlines.values.forEach { $0.cancel() }
+        deadlines.removeAll()
     }
 
     private func start(_ engine: TranslationEngine) {
         let request = request
         let dictionary = dictionary
         results[engine] = .loading("")
+        // A queued stream callback can outlive cancellation, even after a retry.
+        let attempt = UUID()
+        attempts[engine] = attempt
         let provider = makeProvider(engine) { [weak self] text in
-            guard !Task.isCancelled else { return }
-            self?.results[engine] = .loading(text)
+            guard !Task.isCancelled, let self, !closed, attempts[engine] == attempt,
+                  case .loading = results[engine] else { return }
+            results[engine] = .loading(text)
+        }
+        deadlines[engine] = Task { [weak self, timeout] in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            guard !Task.isCancelled, let self, !closed, let task = tasks.removeValue(forKey: engine) else { return }
+            task.cancel()
+            deadlines[engine] = nil
+            results[engine] = .failed(URLError(.timedOut))
         }
         tasks[engine] = Task { [weak self] in
             let coordinator = TranslationCoordinator(dictionary: dictionary, translator: provider)
             do {
                 let response = try await coordinator.query(request, onlineWord: request.isWord)
                 guard !Task.isCancelled, case let .translation(value) = response else { return }
-                self?.results[engine] = .finished(value)
+                guard let self, !closed else { return }
+                cache?.insert(value, for: TranslationCache.Key(request, engine: engine), generation: generation)
+                results[engine] = .finished(value)
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.results[engine] = .failed(error)
             }
+            self?.deadlines.removeValue(forKey: engine)?.cancel()
             self?.tasks[engine] = nil
         }
     }
