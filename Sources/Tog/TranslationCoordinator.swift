@@ -11,7 +11,16 @@ import NaturalLanguage
 struct LookupRequest: Sendable {
     // MARK: Lifecycle
 
+    init(japaneseTerm: String, entry: TogWord) {
+        self.text = japaneseTerm
+        self.isWord = true
+        self.source = .japanese
+        self.target = .simplifiedChinese
+        self.preparedEntry = entry
+    }
+
     init(_ selection: String) {
+        self.preparedEntry = nil
         let term = selection.nativeLookupTerm
         self.text = term ?? selection
         self.isWord = term != nil
@@ -31,6 +40,13 @@ struct LookupRequest: Sendable {
     let isWord: Bool
     let source: NLLanguage
     let target: NLLanguage
+
+    private let preparedEntry: TogWord?
+
+    func localEntry(in dictionary: any DictionaryProvider) async -> TogWord {
+        if let preparedEntry { return preparedEntry }
+        return await dictionary.lookup(text)
+    }
 
     var tooLong: Bool { text.utf16.count > 5000 }
 }
@@ -69,7 +85,7 @@ struct TranslationCoordinator: Sendable {
         guard !request.text.isEmpty else { throw Failure.empty }
         guard !request.tooLong else { throw Failure.tooLong }
         if request.isWord, !onlineWord {
-            let word = await dictionary.lookup(request.text)
+            let word = await request.localEntry(in: dictionary)
             try Task.checkCancellation()
             return .word(word)
         }

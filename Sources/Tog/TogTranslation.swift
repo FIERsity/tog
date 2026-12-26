@@ -259,7 +259,6 @@ private struct TranslationContent: View {
                 if onlineWord {
                     resultBody(engine)
                     googleAttribution(for: engine)
-                    enginePicker
                 } else if !word.meanings.isEmpty {
                     passage(word.meanings, emphasized: true)
                 } else {
@@ -281,9 +280,16 @@ private struct TranslationContent: View {
                     .textSelection(.enabled)
                     .readingArea()
                 }
-                if let encoded = text.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
-                   let url = URL(string: "dict://" + encoded) {
-                    Link("tog.dictionary", destination: url).font(.callout).readingArea()
+                HStack(spacing: 6) {
+                    if onlineWord {
+                        enginePicker
+                        Spacer(minLength: 0)
+                    }
+                    if let encoded = text.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+                       let url = URL(string: "dict://" + encoded) {
+                        Link(onlineWord ? "tog.open_dictionary" : "tog.dictionary", destination: url)
+                            .font(.callout).readingArea()
+                    }
                 }
             }
             fitted(details, height: max(88, limit.height - 108))

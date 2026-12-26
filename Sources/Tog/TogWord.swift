@@ -82,6 +82,8 @@ struct TogWord: Sendable {
             guard let document = try? XMLDocument(xmlString: entry.html, options: [.nodeLoadExternalEntitiesNever]) else {
                 continue
             }
+            let title = "//*[local-name()='entry']/@*[local-name()='title']"
+            if let headword = values(document, title).first, headword != term { continue }
             let definitions = values(document, path)
             if !definitions.isEmpty {
                 word.meanings = definitions.prefix(4).joined(separator: "、")

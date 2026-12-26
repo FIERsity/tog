@@ -50,9 +50,12 @@ final class SelectionLookup {
 
     func showSelection(
         _ selection: String, at pointer: CGPoint, bounds: CGRect?, preferences: EnginePreferences
-    ) {
+    ) async {
         dismiss()
-        present(LookupRequest(selection), bounds: bounds, pointer: pointer, preferences: preferences)
+        let source = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let request = await dictionary.prepare(selection)
+        guard !Task.isCancelled, NSWorkspace.shared.frontmostApplication?.processIdentifier == source else { return }
+        present(request, bounds: bounds, pointer: pointer, preferences: preferences)
     }
 
     func dismiss() {

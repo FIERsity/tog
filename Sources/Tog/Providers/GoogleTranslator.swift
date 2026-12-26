@@ -28,9 +28,9 @@ struct GoogleTranslator: TranslationProvider {
         request.httpMethod = "POST"
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
-        request.httpBody = try JSONEncoder().encode([
-            "q": input.text, "format": "text", "target": input.target == .english ? "en" : "zh-CN",
-        ])
+        var fields = ["q": input.text, "format": "text", "target": input.target == .english ? "en" : "zh-CN"]
+        if input.isWord, input.source == .japanese { fields["source"] = "ja" }
+        request.httpBody = try JSONEncoder().encode(fields)
         return request
     }
 

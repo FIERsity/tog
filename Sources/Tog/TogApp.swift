@@ -268,7 +268,7 @@ final class TogApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             guard !Task.isCancelled,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == source else { return }
-            lookup.showSelection(text, at: pointer, bounds: bounds, preferences: translationMenu.preferences)
+            await lookup.showSelection(text, at: pointer, bounds: bounds, preferences: translationMenu.preferences)
         }
     }
 }

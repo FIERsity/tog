@@ -133,12 +133,17 @@ extension String {
 // MARK: - Lookup classification
 
 extension String {
-    /// A single selection suitable for AppKit Look Up. Keep sentence punctuation significant.
-    var nativeLookupTerm: String? {
+    /// Keep sentence punctuation significant even before language-specific tokenization.
+    var lookupCandidate: String? {
         guard !isEmpty, utf16.count <= 128 else { return nil }
         let term = trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: ",，;；:：")).tryRemovingQuotes
         guard !term.isEmpty, !term.contains(where: \.isWhitespace) else { return nil }
+        return term
+    }
+
+    var nativeLookupTerm: String? {
+        guard let term = lookupCandidate else { return nil }
         // Tokenizers can split contractions and hyphenated compounds, or discard them entirely.
         if term.range(
             of: #"^\p{Latin}[\p{Latin}\p{M}]*(?:['’‐‑-]\p{Latin}[\p{Latin}\p{M}]*)*$"#,

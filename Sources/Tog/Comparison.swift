@@ -145,7 +145,7 @@ final class TranslationBatch: ObservableObject {
     /// Always consult the local dictionary before reusing or requesting an online result.
     func lookupWord(fallback: TranslationEngine?) async {
         guard request.isWord, !closed, !Task.isCancelled, word == nil else { return }
-        let entry = await dictionary.lookup(request.text)
+        let entry = await request.localEntry(in: dictionary)
         guard !closed, !Task.isCancelled, word == nil else { return }
         word = entry
         if let fallback, request.target == .simplifiedChinese,

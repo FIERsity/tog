@@ -698,6 +698,23 @@
         }
       }
     },
+    "tog.open_dictionary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Dictionary"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开词典"
+          }
+        }
+      }
+    },
     "tog.online_engine" : {
       "extractionState" : "manual",
       "localizations" : {
