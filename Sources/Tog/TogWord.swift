@@ -58,6 +58,39 @@ struct TogWord: Sendable {
         return word
     }
 
+    static func japanese(
+        _ term: String, bilingual: [SystemDictionary.Entry], readings: [SystemDictionary.Entry]
+    ) -> TogWord {
+        func matches(_ entry: SystemDictionary.Entry) -> Bool {
+            entry.headword == term || entry.headword.hasPrefix(term + "【")
+        }
+        var word = TogWord()
+        let exact = bilingual.filter(matches)
+        for entry in exact + readings.filter(matches) {
+            let kana = String(entry.headword.dropFirst(term.count + 1).dropLast())
+            if entry.headword.hasSuffix("】"), kana != term,
+               kana.range(of: #"^[\p{Hiragana}\p{Katakana}ー]+$"#, options: .regularExpression) != nil {
+                word.phonetic = kana
+                break
+            }
+        }
+        // Crown articles also include English glosses, pinyin and examples.
+        let path = "//*[local-name()='entry' and @lang='ja']/span[starts-with(@class,'gramb ')]"
+            + "/span[starts-with(@class,'semb ')]/span[starts-with(@class,'trg ')]"
+            + "/span[@class='trans' and @lang='zh-cmn-Hans']"
+        for entry in exact {
+            guard let document = try? XMLDocument(xmlString: entry.html, options: [.nodeLoadExternalEntitiesNever]) else {
+                continue
+            }
+            let definitions = values(document, path)
+            if !definitions.isEmpty {
+                word.meanings = definitions.prefix(4).joined(separator: "、")
+                break
+            }
+        }
+        return word
+    }
+
     // MARK: Private
 
     private static let labels = [

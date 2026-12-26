@@ -28,6 +28,37 @@ struct TranslationCoordinatorTests {
         #expect(await probe.calls == ["dictionary", "translator"])
     }
 
+    @Test("A Japanese compound must never inherit the pronunciation or meaning of its first kanji")
+    func japaneseCompound() async throws {
+        let request = LookupRequest("木漏れ日")
+        #expect(request.isWord)
+        #expect(request.source == .japanese)
+        #expect(request.target == .simplifiedChinese)
+        let prefix = SystemDictionary.Entry(headword: "木【き】", text: "", html: "")
+        let full = SystemDictionary.Entry(headword: "木漏れ日【こもれび】", text: "", html: "")
+        let word = TogWord.japanese(request.text, bilingual: [prefix], readings: [prefix, full])
+        #expect(word.phonetic == "こもれび")
+        #expect(word.meanings.isEmpty)
+        let local = await OxfordDictionary().lookup(request.text)
+        #expect(local.phonetic != "mù")
+        #expect(!local.meanings.contains("coffin"))
+    }
+
+    @Test("Japanese dictionary extraction keeps Chinese glosses and excludes pinyin and examples")
+    func japaneseGlosses() {
+        let article = """
+        <entry lang="ja"><span class="gramb g"><span class="semb s"><span class="trg t">
+        <span class="trans" lang="zh-cmn-Hans">蓝</span><span class="trans ty_pinyin">lán</span>
+        <span class="trans">blue</span></span><span class="exg e"><span class="trg t">
+        <span class="trans" lang="zh-cmn-Hans">例句</span></span></span></span></span></entry>
+        """
+        let entry = SystemDictionary.Entry(headword: "青い【あおい】", text: "", html: article)
+        let word = TogWord.japanese("青い", bilingual: [entry], readings: [])
+        #expect(word.phonetic == "あおい")
+        #expect(word.meanings == "蓝")
+        #expect(TogWord.japanese("青い空", bilingual: [entry], readings: []).meanings.isEmpty)
+    }
+
     @Test("Phrases and Chinese sentences use the requested direction")
     func directions() async throws {
         let probe = RoutingProbe()

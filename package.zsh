@@ -15,7 +15,7 @@ here=${0:A:h}
 work=$(mktemp -d)
 trap '/usr/bin/python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$work"' EXIT
 app="$work/Tog.app"
-build=${TOG_BUILD_NUMBER:-13}
+build=${TOG_BUILD_NUMBER:-14}
 [[ "$build" == <1-9999> && "$build" != 0* ]] || { echo "Invalid Tog build number" >&2; exit 1; }
 "$here/swiftpm.zsh" build --product Tog
 bin=$("$here/swiftpm.zsh" build --show-bin-path)

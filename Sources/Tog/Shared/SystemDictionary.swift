@@ -56,12 +56,12 @@ struct SystemDictionary {
         guard let list = DictionaryServicesAPI.active?()?.takeUnretainedValue() else { return [] }
         let dictionaries = readDictionaries(list)
         #if !SWIFT_PACKAGE
-        for (index, dictionary) in dictionaries.enumerated() {
-            let path = dictionary.url?.lastPathComponent ?? "<missing>"
-            logInfo(
-                "Active Apple dictionary [\(index)]: \(dictionary.name), \(dictionary.identifier ?? "<missing>"), file=\(path)"
-            )
-        }
+            for (index, dictionary) in dictionaries.enumerated() {
+                let path = dictionary.url?.lastPathComponent ?? "<missing>"
+                logInfo(
+                    "Active Apple dictionary [\(index)]: \(dictionary.name), \(dictionary.identifier ?? "<missing>"), file=\(path)"
+                )
+            }
         #endif
         return dictionaries
     }()
@@ -73,12 +73,9 @@ struct SystemDictionary {
 
     func entries(for term: String) -> [Entry] {
         guard !term.isEmpty else { return [] }
-        let range = DCSGetTermRangeInString(reference, term as CFString, 0)
-        guard range.location != kCFNotFound,
-              let match = Range(NSRange(location: range.location, length: range.length), in: term) else { return [] }
-
-        // Exact match, no record limit. The framework owns Get results and transfers Copy results.
-        let query = String(term[match]) as CFString
+        // Tog has already isolated the word. Asking for a term at offset zero
+        // can silently replace a mixed-script selection with its first character.
+        let query = term as CFString
         guard let records = DictionaryServicesAPI.records?(reference, query, 0, 0)?.takeRetainedValue()
         else { return [] }
         return withExtendedLifetime(records) {
@@ -115,7 +112,7 @@ struct SystemDictionary {
 
 // MARK: - DictionaryServicesAPI
 
-/// Only DCSGetTermRangeInString is public. Resolve the remaining DictionaryServices
+/// Resolve the DictionaryServices
 /// symbols once, so an unavailable SPI disables the corresponding lookup without failing launch.
 private enum DictionaryServicesAPI {
     // MARK: Internal
